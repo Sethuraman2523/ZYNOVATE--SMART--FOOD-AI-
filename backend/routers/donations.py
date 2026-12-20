@@ -1,3 +1,8 @@
+from fastapi import HTTPException
+from pydantic import BaseModel, Field
+
+from predict_demand import ModelNotReadyError
+from backend.services.ml_integration import predict_surplus_for_planning
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
@@ -55,3 +60,47 @@ def preview_donation(data: SurplusInput):
         "ngo_alert": alert,
         "preview_only": True
     }
+class MLDonationInput(BaseModel):
+
+    product_id: str = Field(min_length=1)
+    product_category: str = Field(min_length=1)
+    stock_quantity: int = Field(ge=0)
+    selling_price: float = Field(gt=0)
+    hour: int = Field(ge=0, le=23)
+    day_of_week: str | int
+    sales_last_1h: float = Field(ge=0)
+    sales_last_24h: float = Field(ge=0)
+    hours_to_expiry: float = Field(ge=0)
+
+
+@router.post("/ml-preview")
+def ml_donation_preview(data: MLDonationInput):
+
+    try:
+        result = predict_surplus_for_planning(
+            data.model_dump()
+        )
+
+        result["preview_only"] = True
+
+        result["message"] = (
+            "ML surplus estimate generated. "
+            "Verify current inventory and food safety "
+            "before creating a donation request."
+        )
+
+        return result
+
+    except ModelNotReadyError as error:
+
+        raise HTTPException(
+            status_code=503,
+            detail=str(error)
+        )
+
+    except ValueError as error:
+
+        raise HTTPException(
+            status_code=400,
+            detail=str(error)
+        )
