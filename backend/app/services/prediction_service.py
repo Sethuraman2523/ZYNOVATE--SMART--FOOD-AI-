@@ -107,6 +107,10 @@ class PredictionService:
             if ph.approved_at is not None
         ]
 
+        category_name: Optional[str] = None
+        if batch.product and getattr(batch.product, "category", None):
+            category_name = batch.product.category.name
+
         return MLPredictionRequest(
             product_id=batch.product_id,
             batch_id=batch.id,
@@ -119,6 +123,7 @@ class PredictionService:
             remaining_shelf_life_hours=max(0.0, remaining_hours(batch.expires_at, now)),
             prediction_horizon_hours=prediction_horizon_hours,
             discount_history=discount_history,
+            product_category=category_name,
         )
 
     async def request_prediction(

@@ -4,7 +4,7 @@ import uuid
 from typing import Dict, Optional, Set
 
 from fastapi import HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models.batch import Batch, BatchStatus
@@ -103,12 +103,29 @@ class DonationService:
         SafetyService.assert_can_donate(batch, product)
 
         qty = round_quantity(quantity)
-        if qty > batch.remaining_quantity:
+        already_reserved = round_quantity(
+            db.scalar(
+                select(func.coalesce(func.sum(Donation.quantity), 0)).where(
+                    Donation.batch_id == batch.id,
+                    Donation.status.in_(
+                        [
+                            DonationStatus.AVAILABLE.value,
+                            DonationStatus.REQUESTED.value,
+                            DonationStatus.ACCEPTED.value,
+                            DonationStatus.COLLECTED.value,
+                        ]
+                    ),
+                )
+            )
+            or 0
+        )
+        unallocated_qty = round_quantity(batch.remaining_quantity - already_reserved)
+        if qty > unallocated_qty:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail=(
-                    f"Donation quantity ({qty}) exceeds batch remaining quantity "
-                    f"({batch.remaining_quantity})."
+                    f"Donation quantity ({qty}) exceeds unallocated batch remaining quantity "
+                    f"({unallocated_qty}; already reserved: {already_reserved})."
                 ),
             )
 

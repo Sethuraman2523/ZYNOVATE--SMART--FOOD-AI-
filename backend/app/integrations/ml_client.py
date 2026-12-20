@@ -52,6 +52,7 @@ class MLPredictionRequest(BaseModel):
     remaining_shelf_life_hours: float
     prediction_horizon_hours: int = Field(default=6, gt=0)
     discount_history: List[MLDiscountHistoryPoint] = Field(default_factory=list)
+    product_category: Optional[str] = None
 
 
 class MLPredictionResponse(BaseModel):

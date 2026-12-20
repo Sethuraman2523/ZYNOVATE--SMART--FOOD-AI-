@@ -9,6 +9,7 @@ from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.models.batch import Batch, BatchStatus
+from app.models.donation import Donation, DonationStatus
 from app.models.inventory import InventoryMovement, InventoryMovementType
 from app.models.product import Product
 from app.models.sale import Sale
@@ -72,12 +73,30 @@ def create_sale(
         product = products_by_id[batch.product_id]
         # Food safety check MUST run before every sale
         SafetyService.assert_can_sell(batch, product, now)
-        if batch.remaining_quantity < total_req_qty:
+        reserved_for_donation = round_quantity(
+            db.scalar(
+                select(func.coalesce(func.sum(Donation.quantity), 0)).where(
+                    Donation.batch_id == bid,
+                    Donation.status.in_(
+                        [
+                            DonationStatus.AVAILABLE.value,
+                            DonationStatus.REQUESTED.value,
+                            DonationStatus.ACCEPTED.value,
+                            DonationStatus.COLLECTED.value,
+                        ]
+                    ),
+                )
+            )
+            or 0
+        )
+        sellable_qty = round_quantity(batch.remaining_quantity - reserved_for_donation)
+        if sellable_qty < total_req_qty:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail=(
-                    f"Insufficient stock for batch {batch.batch_code}. "
-                    f"Available: {batch.remaining_quantity}, requested: {total_req_qty}."
+                    f"Insufficient unreserved stock for batch {batch.batch_code}. "
+                    f"Sellable: {sellable_qty} (remaining: {batch.remaining_quantity}, "
+                    f"reserved for donation: {reserved_for_donation}), requested: {total_req_qty}."
                 ),
             )
 
