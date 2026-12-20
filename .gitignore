@@ -34,3 +34,11 @@ tmp/
 *.swo
 .DS_Store
 Thumbs.db
+
+# Local demo databases, frontend dependencies & build artifacts
+*.db
+*.sqlite
+*.sqlite3
+node_modules/
+dist/
+ZYNOVATE_FreshPulse_AI_Final_Submission.zip
